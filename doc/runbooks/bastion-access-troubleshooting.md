@@ -68,10 +68,10 @@ Security-group changes should be narrowly scoped and reviewed before implementat
 
 ### Step 5: Test SSH to the bastion
 
-From the administrator workstation, connect through the bastion using SSH agent forwarding:
+From the administrator workstation, test SSH to the bastion itself:
 
 ```bash
-ssh -A -i <path-to-private-key> ec2-user@<bastion-public-ip>
+ssh -i <path-to-private-key> ec2-user@<bastion-public-ip>
 ```
 
 Replace the placeholders with the actual private-key path and bastion public IP.
@@ -100,20 +100,38 @@ Confirm that:
 - The private security group permits inbound TCP port 22 from the bastion security group.
 - The bastion security group's egress rule permits TCP port 22 to the private security group.
 
-Once connected to the bastion, connect to the private instance:
+Connect to the private instance from the workstation, using the bastion as a jump host (ProxyJump):
 
 ```bash
-ssh ec2-user@<private-instance-ip>
+ssh-add <path-to-private-key>
+ssh -J ec2-user@<bastion-public-ip> ec2-user@<private-instance-ip>
 ```
 
-This approach requires an SSH agent on the administrator workstation with the appropriate private key loaded. Agent forwarding allows the second SSH connection to use the workstation's agent without copying the private key onto the bastion.
+With ProxyJump, the bastion only forwards an encrypted TCP stream to the private instance on port 22. Both SSH sessions are authenticated from the workstation, so the private key and the SSH agent are never exposed on the bastion. This traffic is allowed by the bastion security group's single egress rule (TCP 22 to the private security group).
 
-Use agent forwarding only when the bastion is trusted and its security implications are understood. If agent forwarding is unavailable or prohibited, use an approved alternative that keeps private-key material off the bastion. Never paste or commit a private key into the repository, a ticket, or a chat.
+To avoid retyping the hosts, add an entry to `~/.ssh/config` on the workstation:
+
+```text
+Host bastion
+  HostName <bastion-public-ip>
+  User ec2-user
+  IdentityFile <path-to-private-key>
+
+Host private-ec2
+  HostName <private-instance-ip>
+  User ec2-user
+  IdentityFile <path-to-private-key>
+  ProxyJump bastion
+```
+
+Then connect with `ssh private-ec2`.
+
+**Avoid agent forwarding (`ssh -A`).** A forwarded agent can be used by anyone with root access on the bastion to authenticate as you to other hosts for as long as the session is open. ProxyJump gives the same two-hop access without that exposure.
+
+Never paste, copy, or commit a private key onto the bastion, into the repository, a ticket, or a chat.
 
 If SSH times out, investigate security-group rules, subnet routing, network ACLs, and SSH availability on the private instance.
-If SSH returns `Permission denied (publickey)`, verify the username and key authorization.
-
-**Important:** `ssh -A` enables agent forwarding; it does not load the key into your agent automatically. If needed, load it on your workstation using `ssh-add` before connecting.
+If SSH returns `Permission denied (publickey)`, verify the username, that the key is loaded (`ssh-add -l`), and key authorization.
 
 ### Step 7: Review the intentional connectivity restrictions
 

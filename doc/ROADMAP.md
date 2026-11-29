@@ -283,3 +283,29 @@ This roadmap is the planning baseline for Iterations 3–7. Changes to scope, ac
 Existing release tags remain immutable. The new roadmap does not retroactively change the contents or meaning of any previously created tag.
 
 Any deployment, state migration, resource destruction, or other consequential AWS operation requires separate review and explicit approval.
+
+## 11. Proposed: Iteration 8 — Session Manager access and private AWS connectivity
+
+**Status:** Proposed. This was raised by the November 2026 live verification; see [the evidence](evidence/2026-11-live-verification.md) and the known limitations in [SECURITY.md](SECURITY.md).
+
+**Target tag:** `v8.0.0`
+
+### Objective
+
+Replace SSH-through-a-bastion with AWS Systems Manager Session Manager over interface VPC endpoints (AWS PrivateLink), and give the instances a controlled path to AWS services and OS patches, without adding internet egress.
+
+### Proposed scope
+
+- Add an EC2 instance role and instance profile with the minimum SSM permissions (for example, `AmazonSSMManagedInstanceCore`).
+- Add interface VPC endpoints for `ssm`, `ssmmessages`, and `ec2messages` in the private subnet, with an endpoint security group that allows HTTPS only from the instance security groups.
+- Add an S3 gateway endpoint for Amazon Linux 2023 repository access and patching, after confirming repository hosting in the target region.
+- Retire the bastion's public IP and inbound SSH, or remove the bastion entirely once Session Manager is verified.
+- Remove the `CKV2_AWS_41` and `CKV_AWS_88` Checkov skips that exist only because of the current bastion and no-role design.
+- Record the decision as a new ADR that supersedes the relevant parts of ADR-0002.
+
+### Proposed acceptance criteria
+
+- [ ] `aws ssm start-session` reaches the private instance with no inbound security-group rules and no public IP.
+- [ ] The private instance can run `dnf check-update` through the S3 gateway endpoint while still failing `curl` to the public internet.
+- [ ] The route table and security groups are verified separately, so each isolation control is shown to work on its own.
+- [ ] Endpoint hourly costs are documented, and the environment is destroyed after verification.

@@ -405,7 +405,10 @@ The following controls were checked against running AWS resources before teardow
 - **State locking:** a second concurrent `terraform plan` was blocked by the S3 lockfile.
 - **Drift:** `terraform plan` against the migrated state reported no changes. This was after the inline-egress security-group conflict was fixed.
 - **Access path:** SSH from the administrator workstation through the bastion to the private instance succeeded.
-- **VPC Flow Logs:** records were observed in the CloudWatch log group.
+- **Egress isolation:** `curl` from the private instance timed out. Two independent controls block outbound traffic: a private route table with only the `local` route, and a private security group with no egress rules.
+- **VPC Flow Logs:** records were delivered to the CloudWatch log group, including `REJECT` entries for internet scans against the bastion and for the bastion's outbound NTP (UDP 123) attempts, which the tight egress rules block.
+
+Screenshots, commands, and the interpretation of each result are in [doc/evidence/2026-11-live-verification.md](doc/evidence/2026-11-live-verification.md). The account ID and administrator IP are redacted.
 
 These results apply to that deployment only. The resources have since been destroyed. The state recovery procedure, alerting, and incident response have not been verified.
 
