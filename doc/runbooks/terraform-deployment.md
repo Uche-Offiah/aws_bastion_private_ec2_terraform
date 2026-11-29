@@ -64,6 +64,49 @@ terraform -chdir=environments/development validate
 
 This verifies local Terraform configuration and provider initialization; it does not verify S3 access, remote state, or locking.
 
+### Development root: local-state mode
+
+Use local-state mode for a short-lived deploy, verify, and destroy exercise, or before the S3 state bucket exists. The development state is then stored in `environments/development/terraform.tfstate` on your workstation instead of in S3.
+
+`backend.tf` declares `backend "s3" {}`. To use local state, create a backend override file at `environments/development/backend_override.tf`:
+
+```hcl
+# Local-state override. Gitignored (*_override.tf).
+# Remove this file to return to the S3 remote backend.
+terraform {
+  backend "local" {}
+}
+```
+
+Terraform merges `*_override.tf` files over the rest of the configuration, so this backend block replaces the S3 backend declared in `backend.tf`. The `.gitignore` pattern `*_override.tf` keeps the file out of Git, so each operator must create it locally.
+
+Initialize from the repository root:
+
+```bash
+terraform -chdir=environments/development init -lockfile=readonly
+```
+
+Confirm that the output reports `Successfully configured the backend "local"`. If it reports the S3 backend instead, the override file is missing or misnamed.
+
+Then plan and apply as described in Sections 6 to 8. After an apply, back up the local state to a secure location outside the repository:
+
+```bash
+BACKUP_DIR="$HOME/terraform-state-backups/aws-bastion-private-ec2"
+mkdir -p "$BACKUP_DIR"
+cp environments/development/terraform.tfstate "$BACKUP_DIR/development-terraform.tfstate.local"
+sha256sum environments/development/terraform.tfstate "$BACKUP_DIR/development-terraform.tfstate.local"
+```
+
+Local state has no locking across machines, no versioning, and is lost if the workstation copy is deleted. Do not use local-state mode for shared or long-lived infrastructure.
+
+**A leftover override silently forces the local backend.** Even when `backend.hcl` is correctly populated, Terraform uses local state for as long as `backend_override.tf` exists. Before any remote-state operation, confirm that the file is absent:
+
+```bash
+ls environments/development/backend_override.tf 2>/dev/null && echo "WARNING: local override present"
+```
+
+To move infrastructure that is running in local-state mode to S3, do not delete local state. Follow [the Terraform State Migration Runbook](terraform-state-migration.md). It moves the override out of the root directory and runs `terraform init -migrate-state`.
+
 ### Development root: remote initialization
 
 Remote initialization is not yet an approved or completed operation. Do not run it until the S3 bucket has been provisioned and verified, the actual local `environments/development/backend.hcl` has been populated with the approved bucket details, the AWS identity and permissions have been checked, and explicit approval has been obtained.

@@ -266,6 +266,12 @@ The actual file must contain the approved S3 bucket name and must not be committ
 
 Do not initialize or migrate the development environment to the S3 backend until the bucket has been provisioned, its configuration has been verified, and the operation has received explicit approval.
 
+### Local-state mode
+
+For a short-lived deploy, verify, and destroy exercise, or before the S3 state bucket exists, the development root can run with local state. To do this, create a gitignored `environments/development/backend_override.tf` that declares `backend "local" {}`. While that file exists, it overrides the S3 backend.
+
+See [Development root: local-state mode](doc/runbooks/terraform-deployment.md#development-root-local-state-mode) for the file contents, the safeguards, and how to migrate that state to S3 later.
+
 ### Sensitive and local files
 
 Local `terraform.tfvars`, `backend.hcl`, Terraform state files, saved plans, and other files containing sensitive information must not be committed.
