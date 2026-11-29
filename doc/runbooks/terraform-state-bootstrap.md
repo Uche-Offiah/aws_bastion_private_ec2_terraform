@@ -274,6 +274,8 @@ After successful verification:
 
 The bootstrap bucket should be treated as a critical infrastructure dependency. Changes to it require careful review and explicit authorization.
 
+If the project is being fully decommissioned, follow Section 7 of [the Terraform Destruction Runbook](terraform-destruction.md) to remove the bucket. Do this only after every environment state stored in the bucket has been destroyed.
+
 ## 12. Operational boundaries
 
 This runbook covers the bootstrap bucket only.
