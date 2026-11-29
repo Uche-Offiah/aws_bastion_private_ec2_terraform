@@ -49,6 +49,14 @@ The private instance has no configured internet default route and no security-gr
 
 NAT Gateway and VPC endpoints are deferred until a concrete requirement justifies their implementation and associated costs.
 
+### Known limitations (confirmed in the November 2026 live verification)
+
+- **No patching path.** Neither instance can reach operating-system package repositories. The private instance has no outbound route or egress rules, and the bastion's only egress rule is TCP 22 to the private security group. Security updates (`dnf upgrade`) therefore can't be applied in place. Mitigation options in order of preference: an S3 gateway endpoint for Amazon Linux 2023 repository access (no hourly cost; confirm repository hosting in the target region first), replacing instances from an updated AMI, or a tightly scoped egress path. This is tracked for Iteration 8.
+- **Outbound NTP to public time servers is rejected.** VPC Flow Logs show the bastion's UDP 123 attempts to public NTP pool servers being rejected. Time sync is still expected to work through the link-local Amazon Time Sync Service (`169.254.169.123`), which security groups don't filter. The rejects are expected noise with this egress design, not a fault.
+- **SSH depends on a long-lived key pair and a public bastion.** SSM Session Manager over interface VPC endpoints would remove the inbound SSH exposure, the public IP, and the key-pair dependency. This is tracked for Iteration 8.
+
+Evidence for these findings: [doc/evidence/2026-11-live-verification.md](evidence/2026-11-live-verification.md).
+
 ## 5. Deployment Preconditions
 
 Before deploying:
