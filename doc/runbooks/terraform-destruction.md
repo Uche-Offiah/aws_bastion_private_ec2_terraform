@@ -44,15 +44,42 @@ Termination protection may prevent an instance from being terminated through the
 
 Do not disable termination protection automatically as part of an unreviewed cleanup.
 
-If destruction is approved:
+`modules/compute/main.tf` sets `disable_api_termination = true` on both the bastion and the private instance. It is not a variable. A destroy plan that runs while this setting is `true` fails when it reaches the instances.
 
-1. Identify the exact instance or instances requiring termination.
+If destruction is approved, disable protection through Terraform so that configuration and deployed state stay aligned. Run the following steps from the repository root:
+
+1. Record the instance IDs so that you can verify termination later:
+
+   ```bash
+   terraform -chdir=environments/development output bastion_instance_id
+   terraform -chdir=environments/development output private_instance_id
+   ```
+
 2. Confirm that the termination is intended and that required data is retained.
-3. Obtain approval to disable termination protection.
-4. Disable protection using the appropriate reviewed Terraform change or approved AWS operation.
-5. Review and approve the resulting Terraform plan before proceeding.
+3. In your working copy only, change both occurrences of `disable_api_termination = true` in `modules/compute/main.tf` to `false`.
+4. Plan and review the change:
 
-Where possible, make protection changes through Terraform so that configuration and deployed state remain aligned.
+   ```bash
+   terraform -chdir=environments/development plan -out=tfplan-unprotect
+   terraform -chdir=environments/development show -no-color tfplan-unprotect
+   ```
+
+   The plan must show **exactly two in-place updates** (`~`), both changing `disable_api_termination` from `true` to `false` on `module.compute.aws_instance.bastion` and `module.compute.aws_instance.private`. If it proposes anything else, especially a replacement, stop.
+
+5. After approval, apply the reviewed plan:
+
+   ```bash
+   terraform -chdir=environments/development apply tfplan-unprotect
+   ```
+
+6. Continue with Sections 3 and 5 to generate, review, and apply the destroy plan.
+7. After destruction, discard the local edit. **Never commit the unprotected configuration.**
+
+   ```bash
+   git restore modules/compute/main.tf
+   ```
+
+Saved plan files are created in `environments/development/` and are excluded by `.gitignore`. Delete them after use.
 
 ## 5. Execute Destruction
 
@@ -76,7 +103,83 @@ An empty state list indicates that no resources remain in the current Terraform 
 
 Check the AWS console or appropriate AWS CLI commands for residual resources and review any costs or data-retention obligations.
 
-## 7. Important Considerations
+For the EC2 instances, use the IDs recorded in Section 4:
+
+```bash
+aws ec2 describe-instances \
+  --instance-ids <bastion-instance-id> <private-instance-id> \
+  --query "Reservations[].Instances[].[InstanceId,State.Name]" \
+  --output table
+```
+
+Both instances must report `terminated`.
+
+## 7. Destroying the Terraform State Bucket (Bootstrap Root)
+
+The S3 state bucket is a critical dependency. Normal project operations do not destroy it. Destroy it only when the whole project is being decommissioned, and only with explicit approval.
+
+**Preconditions:**
+
+- Every environment whose state is stored in the bucket has already been destroyed, and `terraform state list` returns nothing for each one. After the bucket is deleted, Terraform can no longer manage any resource whose state was stored there.
+- No other project stores state in the bucket.
+- The local bootstrap state is backed up (see the [Terraform State Bootstrap Runbook](terraform-state-bootstrap.md), Section 10).
+
+`bootstrap/terraform-state/main.tf` protects the bucket in two ways:
+
+- `lifecycle { prevent_destroy = true }` makes Terraform refuse to plan the destruction.
+- `force_destroy = false` makes AWS refuse to delete a bucket that still contains objects. The bucket is versioned, so it still holds every previous version of each state file and every lockfile.
+
+Run the following steps from the repository root:
+
+1. In your working copy only, edit `bootstrap/terraform-state/main.tf`. Set `force_destroy = true`, and set `prevent_destroy = false`.
+2. Plan and apply the protection change:
+
+   ```bash
+   terraform -chdir=bootstrap/terraform-state plan -out=bootstrap-unprotect.tfplan
+   terraform -chdir=bootstrap/terraform-state show -no-color bootstrap-unprotect.tfplan
+   ```
+
+   The plan must show **exactly one in-place update**: `force_destroy` changing to `true` on `aws_s3_bucket.state`. (`prevent_destroy` is a Terraform-only setting and does not appear in the plan.) After approval:
+
+   ```bash
+   terraform -chdir=bootstrap/terraform-state apply bootstrap-unprotect.tfplan
+   ```
+
+3. Generate, review, and apply the destroy plan:
+
+   ```bash
+   terraform -chdir=bootstrap/terraform-state plan -destroy -out=bootstrap-destroy.tfplan
+   terraform -chdir=bootstrap/terraform-state show -no-color bootstrap-destroy.tfplan
+   terraform -chdir=bootstrap/terraform-state apply bootstrap-destroy.tfplan
+   ```
+
+   With `force_destroy = true`, Terraform deletes every object version and delete marker before it deletes the bucket. **This permanently removes all stored state history.**
+
+4. Verify that the bucket no longer exists:
+
+   ```bash
+   aws s3api head-bucket --bucket <state-bucket-name>
+   ```
+
+   Expected result: an error reporting `Not Found` (HTTP 404).
+
+5. Discard the local edit. **Never commit the unprotected configuration.**
+
+   ```bash
+   git restore bootstrap/terraform-state/main.tf
+   ```
+
+6. Remove the stale Terraform working directories. The development root's cached backend settings refer to the deleted bucket.
+
+   ```bash
+   rm -rf environments/development/.terraform bootstrap/terraform-state/.terraform
+   ```
+
+7. Keep the bootstrap state backups and the pre-migration state backups as a record of the decommissioning.
+
+Delete the saved `.tfplan` files in `bootstrap/terraform-state/` after use. They are excluded by `.gitignore`.
+
+## 8. Important Considerations
 
 - Do not manually delete resources without understanding the effect on Terraform state.
 - Do not delete Terraform state as a way to clean up resources.

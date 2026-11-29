@@ -97,6 +97,15 @@ git check-ignore -v environments/development/backend.hcl
 
 Do not commit `backend.hcl`.
 
+If the local state was created in local-state mode, move the backend override out of the root directory. While the override is present, Terraform keeps using the local backend. Move the file instead of deleting it so that local-state mode can be restored later:
+
+```bash
+mv environments/development/backend_override.tf \
+  "$HOME/terraform-state-backups/aws-bastion-private-ec2/backend_override.tf"
+```
+
+Confirm that no `*_override.tf` file remains in `environments/development/` before continuing.
+
 ## 4. Verify the AWS identity and target bucket
 
 Verify the AWS identity:

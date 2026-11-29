@@ -118,12 +118,12 @@ Consequently, general outbound internet access is not provided by the current de
 
 ## 7. Current Limitations
 
-- The architecture has not been deployed as part of this project workflow.
+- The architecture was deployed and verified in November 2026 (`us-east-2`), then fully destroyed. No deployment currently exists.
 - SSH through the bastion is the designed administrative access method.
 - AWS Systems Manager Session Manager is not configured.
 - There is no NAT Gateway or VPC endpoint configuration.
 - The design includes one public subnet and one private subnet; multi-AZ resilience has not been established.
-- VPC Flow Logs and detailed EC2 monitoring are configured in Terraform, but their operation has not been verified against deployed resources.
+- VPC Flow Logs delivery to CloudWatch Logs was observed on the November 2026 deployment. Detailed EC2 monitoring has not been verified.
 - Alerting, incident-response procedures, and operational recovery capabilities are not fully established.
 
 These limitations are intentional POC boundaries, not claims that the architecture is production-ready.
@@ -158,7 +158,14 @@ The `bootstrap/terraform-state/` root uses Terraform's default local backend. It
 
 The `environments/development/` root declares an S3 backend with a separate state key: `environments/development/terraform.tfstate`. The backend uses native S3 lockfile-based locking through `use_lockfile = true`. The actual `backend.hcl` configuration is local and excluded from version control; `backend.hcl.example` provides a non-sensitive template.
 
-The development backend declaration and bootstrap configuration have been implemented and locally validated. The S3 bucket has not been provisioned, and the development state has not been migrated. Backend initialization against S3, migration, locking, and recovery have therefore not been verified against live AWS resources. Local validation remains available through `terraform init -backend=false`.
+The development backend declaration and bootstrap configuration have been implemented, locally validated, and validated in CI. In November 2026, the following were verified against live AWS resources:
+
+- the S3 bucket was provisioned
+- the development state was migrated from local state to S3
+- remote locking blocked a concurrent plan
+- `terraform plan` reported no changes after the migration
+
+The environment and the bucket were then destroyed. State recovery has not been verified. Local validation remains available through `terraform init -backend=false`. For short-lived runs, local-state mode is available through a gitignored `backend_override.tf` (see the [Terraform Deployment Runbook](runbooks/terraform-deployment.md)).
 
 The modular configuration preserves the network architecture and security decisions documented in this document and the associated architecture decision records.
 
