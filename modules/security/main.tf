@@ -4,9 +4,6 @@ resource "aws_security_group" "bastion" {
   description = "Controls access to the bastion host."
   vpc_id      = var.vpc_id
 
-  # Manage outbound access through explicit rules below.
-  egress = []
-
   tags = {
     Name = "${var.project_name}-bastion-sg"
   }
@@ -29,9 +26,6 @@ resource "aws_security_group" "private" {
   name        = "${var.project_name}-private-ec2-sg"
   description = "Controls access to the private EC2 instance"
   vpc_id      = var.vpc_id
-
-  # No outbound traffic is permitted unless explicitly Added.
-  egress = []
 
   tags = {
     Name = "${var.project_name}-private-ec2-sg"
