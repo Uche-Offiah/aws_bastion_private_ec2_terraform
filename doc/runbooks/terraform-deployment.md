@@ -109,7 +109,7 @@ To move infrastructure that is running in local-state mode to S3, do not delete 
 
 ### Development root: remote initialization
 
-Remote initialization is not yet an approved or completed operation. Do not run it until the S3 bucket has been provisioned and verified, the actual local `environments/development/backend.hcl` has been populated with the approved bucket details, the AWS identity and permissions have been checked, and explicit approval has been obtained.
+Remote initialization was completed and verified in November 2026. Because that bucket has since been destroyed, run it only after a new S3 bucket has been provisioned and verified, the actual local `environments/development/backend.hcl` has been populated with the approved bucket details, the AWS identity and permissions have been checked, and explicit approval has been obtained.
 
 The intended command, for a separately approved migration or initialization procedure, is:
 
@@ -124,7 +124,7 @@ If an existing local state must be migrated, the operator must follow [the Terra
 Terraform state can contain sensitive infrastructure details and must be protected. This project has separate state responsibilities:
 
 - The bootstrap root uses local state. Keep its state and verified backups in a secure, access-controlled location. It must not depend on the S3 bucket that it provisions.
-- The development root declares an S3 backend with the state key `environments/development/terraform.tfstate` and native S3 lockfile-based locking. The bucket has not yet been provisioned, and development state migration has not been performed.
+- The development root declares an S3 backend with the state key `environments/development/terraform.tfstate` and native S3 lockfile-based locking. A bucket was provisioned and the development state was migrated and verified in November 2026. Both were destroyed afterward, so a new deployment starts with no bucket.
 - The actual `backend.hcl` file is local configuration and must not be committed. The tracked `.example` file is a template, not a working account-specific configuration.
 - Never commit Terraform state, state backups, saved plan files, credentials, or sensitive variable files.
 - Do not delete, manually edit, or replace state files as a troubleshooting shortcut.

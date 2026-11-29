@@ -72,7 +72,7 @@ The Terraform state architecture also defines the following intended controls fo
 
 **Important:** The example administrator CIDR and EC2 key pair name are documentation-only placeholders. Replace them with approved values before any deployment. Confirm that the EC2 key pair exists in the selected AWS region and that the authorized administrator has access to its private key.
 
-The S3 controls describe the Terraform bootstrap configuration. They must not be interpreted as verified controls on a provisioned bucket until the bootstrap infrastructure has been deployed and independently checked.
+The S3 controls describe the Terraform bootstrap configuration. They were verified on a provisioned bucket in November 2026, and that bucket has since been destroyed. Any new bucket must be checked again with the [Terraform State Bootstrap Runbook](doc/runbooks/terraform-state-bootstrap.md).
 
 See [Security Design](doc/SECURITY.md) for security assumptions, limitations, and deferred decisions.
 
@@ -208,7 +208,15 @@ The development backend uses native S3 lockfile-based locking through `use_lockf
 
 The actual `backend.hcl` file is local configuration and must not be committed. The `.gitignore` file excludes it.
 
-**Current operational status:** The bootstrap and development backend configurations have been implemented, but the S3 bucket has not been provisioned and the development state has not been migrated to S3. Backend initialization, state migration, and live remote-state verification remain separate operational steps requiring explicit approval.
+**Current operational status:** The full remote-state lifecycle was exercised in November 2026 in `us-east-2`:
+
+1. The development root was deployed with local state.
+2. The bootstrap root provisioned the S3 state bucket.
+3. The development state was migrated to S3 with `terraform init -migrate-state`.
+4. Afterward, `terraform plan` reported no changes.
+5. All resources, including the state bucket, were then destroyed.
+
+No project resources currently exist. A new deployment must provision the bucket again and repeat the verification. The [Terraform State Recovery Runbook](doc/runbooks/terraform-state-recovery.md) has not been exercised.
 
 Future environments can follow the same modular structure and use independent state keys without duplicating the infrastructure modules.
 
@@ -352,15 +360,17 @@ The GitHub Actions workflow is located at:
 The current workflow performs the following checks:
 
 - Terraform formatting validation.
+- Bootstrap root initialization without a remote backend.
+- Bootstrap root configuration validation.
 - Development environment initialization without a remote backend.
 - Development environment configuration validation.
 - Checkov Terraform security scanning.
 
 The current workflow uses `soft_fail: true` for Checkov, so security findings are reported but do not fail the workflow.
 
-The development environment is the current environment root validated by Terraform CI. Checkov scans the repository.
+Terraform CI validates both the bootstrap and development roots. Checkov scans the repository.
 
-The bootstrap root has been added as a separate Terraform root. CI validation for both the bootstrap and development roots is a remaining Iteration 7 quality-check task.
+The workflow runs on pushes to `main` and `feature/**` branches, and on pull requests that target `main`.
 
 CI validation must remain independent of live AWS backend initialization and must not provision infrastructure.
 
@@ -384,9 +394,20 @@ Iteration 7 implementation includes:
 - Local backend configuration kept outside version control.
 - State bootstrap, migration, and recovery documentation.
 
-Remaining Iteration 7 work includes CI validation of both Terraform roots, final documentation verification, and the separately approved operational provisioning and verification of the remote state infrastructure.
+CI validation of both Terraform roots is in place. The operational provisioning and verification of the remote state infrastructure was completed in November 2026.
 
-The Terraform configuration has not been deployed as part of this development workflow. The S3 state bucket has not been provisioned through this workflow, and the development state has not been migrated to it. Documented controls describe the configuration and intended design; they must not be interpreted as verification of controls on running AWS resources.
+### Live verification (November 2026, `us-east-2`)
+
+The following controls were checked against running AWS resources before teardown:
+
+- **State bucket:** versioning `Enabled`, default encryption `AES256`, all four Block Public Access settings `true`, ownership `BucketOwnerEnforced`, and a bucket policy denying requests where `aws:SecureTransport` is `false` (verified with `aws s3api`).
+- **State migration:** the resource list in `terraform state list` was identical before and after migration. The state object existed at `environments/development/terraform.tfstate` with SSE `AES256` and a version ID.
+- **State locking:** a second concurrent `terraform plan` was blocked by the S3 lockfile.
+- **Drift:** `terraform plan` against the migrated state reported no changes. This was after the inline-egress security-group conflict was fixed.
+- **Access path:** SSH from the administrator workstation through the bastion to the private instance succeeded.
+- **VPC Flow Logs:** records were observed in the CloudWatch log group.
+
+These results apply to that deployment only. The resources have since been destroyed. The state recovery procedure, alerting, and incident response have not been verified.
 
 VPC Flow Logs are configured to capture all traffic and send records to CloudWatch Logs with configurable retention. Detailed EC2 monitoring is enabled and may incur additional charges. These controls do not, by themselves, provide a complete alerting, incident-response, or recovery capability.
 
@@ -419,7 +440,7 @@ VPC Flow Logs are configured to capture all traffic and send records to CloudWat
 
 ## Cost and Cleanup Considerations
 
-No AWS resources have been created through this development workflow. If the configuration is deployed later, review expected charges before applying it.
+The project was deployed and then fully destroyed in November 2026, including the S3 state bucket. No project resources currently exist. Review expected charges before deploying it again.
 
 Potential costs include:
 

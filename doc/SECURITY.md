@@ -64,9 +64,8 @@ Before deploying:
 
 - SSH is the only management path currently designed for this project.
 - Outbound connectivity for the private instance is intentionally restricted.
-- Termination protection may need to be disabled before intentional instance destruction.
-- The configuration has not been deployed as part of this project workflow.
-- Documented controls have not necessarily been verified against deployed AWS resources.
+- Termination protection must be disabled through a reviewed Terraform change before intentional instance destruction (see the [Terraform Destruction Runbook](runbooks/terraform-destruction.md)).
+- The configuration was deployed and verified in November 2026, then fully destroyed. Controls that are not listed as verified in the README's live-verification section have not been checked against deployed AWS resources.
 
 ## 7. Deferred Decisions
 
@@ -74,7 +73,7 @@ The following items require further evaluation before implementation:
 
 - SSM management access and its IAM and network requirements.
 - Alerting and operational response requirements for VPC Flow Logs and EC2 monitoring.
-- Verification of Flow Logs delivery, log access permissions, and retention after deployment.
+- Review of Flow Logs access permissions and retention. Delivery was observed once, on the November 2026 deployment.
 - Additional Terraform safeguards and input validation.
 - Whether future workloads require controlled outbound connectivity.
 
@@ -84,14 +83,23 @@ Terraform state can contain sensitive infrastructure information and must be tre
 
 - The bootstrap root uses local state and does not store its own state in the S3 bucket it provisions.
 - Bootstrap state files and backups must be kept in an access-controlled, protected location and must not be committed to version control.
-- The intended S3 bucket configuration enables versioning, SSE-S3 encryption, all S3 Block Public Access settings, `BucketOwnerEnforced` ownership controls, and a bucket policy that denies non-TLS requests. These are configuration intentions until the bucket is provisioned and verified in AWS.
+- The intended S3 bucket configuration enables versioning, SSE-S3 encryption, all S3 Block Public Access settings, `BucketOwnerEnforced` ownership controls, and a bucket policy that denies non-TLS requests. These settings were verified with `aws s3api` on the bucket provisioned in November 2026. That bucket has since been destroyed, so any new bucket must be verified again.
 - The development backend uses a separate state key and native S3 lockfile-based locking through `use_lockfile = true`.
 - The actual backend configuration file is excluded from version control. Credentials must be supplied through the approved AWS credential chain, not embedded in backend configuration.
 - Access to state objects and lockfiles must follow least-privilege principles. Required IAM permissions must be reviewed for the intended operators and automation; this project has not created or modified shared-account IAM policies.
 - S3 versioning supports recovery of prior object versions but does not replace secure backups, access controls, or a reviewed recovery procedure.
 - State migration and restoration require a verified backup, confirmation of the intended account, bucket, region, and key, and explicit approval.
 
-The S3 bucket has not yet been provisioned. Encryption, versioning, public-access blocking, transport enforcement, and remote locking have not been verified against live AWS resources.
+In November 2026, the following were verified against a live bucket in `us-east-2`:
+
+- encryption
+- versioning
+- public-access blocking
+- object ownership
+- transport enforcement
+- remote locking
+
+The bucket was then destroyed. State recovery from object versions has not been exercised.
 
 ## 9. Terraform Security Configuration Organization
 
@@ -106,6 +114,6 @@ The development environment composes these modules through `environments/develop
 
 Environment-specific configuration, including the administrator CIDR and EC2 key pair, remains separate from reusable module implementation.
 
-Each environment maintains independent Terraform state. The bootstrap root uses local state, while the development root declares an S3 backend with its own state key. The S3 bucket has not yet been provisioned, and the development state has not been migrated. Local validation uses backend-disabled initialization so that it does not require the remote bucket.
+Each environment maintains independent Terraform state. The bootstrap root uses local state, while the development root declares an S3 backend with its own state key. Migration of the development state to S3 was verified in November 2026, before the environment and the bucket were destroyed. Local validation uses backend-disabled initialization so that it does not require the remote bucket.
 
 Modularization must not introduce broader network access, unrestricted security-group rules, or changes to the security decisions documented above.
